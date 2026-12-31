@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Weekly Reset</title>
 <style>
   :root{
@@ -165,12 +166,58 @@
   }
   .save-note.show{opacity:1;}
 
+  .status-banner{
+    display:none;align-items:center;justify-content:space-between;gap:12px;
+    background:#F6E3DD;border:1px solid var(--up);color:var(--up);
+    border-radius:10px;padding:12px 16px;margin-bottom:18px;font-size:15px;
+  }
+  .status-banner.show{display:flex;}
+  .status-banner button{
+    background:var(--panel);border:1px solid var(--up);color:var(--up);
+    border-radius:20px;padding:6px 14px;cursor:pointer;font-size:14px;white-space:nowrap;
+  }
+  .week-area.locked{opacity:.45;pointer-events:none;user-select:none;}
+  .save-note.error{opacity:1;color:var(--up);border-color:var(--up);}
+
+  .ms-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px;}
+  .ms-head h2{margin:0;}
+  .ms-count{font-family:var(--mono);font-size:14px;color:var(--muted);}
+  .ms-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;}
+  .ms-item{display:flex;align-items:center;gap:10px;font-size:15px;}
+  .ms-item input{width:18px;height:18px;accent-color:var(--done);cursor:pointer;flex-shrink:0;}
+  .ms-item.done .ms-label{color:var(--muted);text-decoration:line-through;}
+  .ms-due{font-size:13px;color:var(--muted);margin-left:auto;white-space:nowrap;}
+  .ms-empty{font-size:14px;color:var(--muted);}
+
+  details.paste{margin-top:18px;padding-top:16px;border-top:1px solid var(--border);}
+  details.paste summary{cursor:pointer;font-size:14px;color:var(--muted);}
+  details.paste textarea{
+    width:100%;margin-top:12px;border:1px solid var(--border);border-radius:7px;padding:10px 12px;
+    font-family:var(--mono);font-size:13.5px;background:#fff;color:var(--ink);min-height:150px;resize:vertical;
+  }
+  details.paste textarea:focus{outline:none;border-color:var(--muted);}
+  .paste-actions{display:flex;align-items:center;gap:12px;margin-top:10px;flex-wrap:wrap;}
+  .paste-msg{font-size:14px;color:var(--muted);}
+  .paste-msg.bad{color:var(--up);}
+  .paste-msg.good{color:var(--done);}
+
+  .legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;font-size:14px;color:var(--muted);margin:0 0 6px;}
+  .legend .day-cell-btn{width:22px;height:22px;font-size:12px;cursor:default;}
+  .legend-item{display:inline-flex;align-items:center;gap:6px;}
+  .minimums{font-size:13px;color:var(--muted);margin:0 0 16px;}
+  .minimums b{color:var(--partial);font-weight:600;}
+
   @media (max-width:600px){
+    .ms-list{grid-template-columns:1fr;}
     body{padding:22px 14px 80px;}
     h1{font-size:28px;}
     .day-notes{height:120px;}
     .targets{grid-template-columns:1fr;}
-    .counter-row .clabel{width:110px;font-size:14px;}
+    .counter-row{flex-wrap:wrap;gap:6px;}
+    .counter-row .clabel{width:100%;font-size:14px;}
+    .counter-row input.dnum{width:calc((100% - 36px) / 7);min-width:0;}
+    .counter-row .ctotal{margin-left:0;}
+    .why-row{flex-wrap:wrap;}
   }
 </style>
 </head>
@@ -206,9 +253,20 @@
     <button class="why-btn" id="whyNew">+ new</button>
   </div>
 
+  <div class="status-banner" id="loadError">
+    <span id="loadErrorText">Couldn't load this week. Nothing will be saved until it loads, so your real data is safe.</span>
+    <button id="retryLoad">Try again</button>
+  </div>
+
+  <div class="panel" id="milestonePanel">
+    <div class="ms-head"><h2>Milestones</h2><span class="ms-count" id="msCount"></span></div>
+    <ul class="ms-list" id="msList"></ul>
+  </div>
+
   <div class="strip" id="streakStrip"></div>
   <div class="strip" id="compareStrip"></div>
 
+  <div class="week-area" id="weekArea">
   <div class="panel">
     <h2>This week's targets</h2>
     <div class="targets">
@@ -217,10 +275,29 @@
       <div class="target-field"><label>Social media rule</label><input id="t_social" placeholder="e.g. no app before 10am"></div>
       <div class="target-field"><label>Upskilling focus</label><input id="t_upskill" placeholder="e.g. finish PRINCE2 module 3"></div>
     </div>
+    <details class="paste" id="pasteBox">
+      <summary>Paste plan</summary>
+      <textarea id="pasteText" spellcheck="false" placeholder="week: 2027-01-03
+food: ...
+smoking: ...
+social: ...
+upskill: ...
+milestone: Name | due | done"></textarea>
+      <div class="paste-actions">
+        <button class="why-btn" id="pasteApply">Apply plan</button>
+        <span class="paste-msg" id="pasteMsg"></span>
+      </div>
+    </details>
   </div>
 
   <div class="panel">
     <h2>This week</h2>
+    <div class="legend">
+      <span class="legend-item"><span class="day-cell-btn" data-state="skip"></span> skipped</span>
+      <span class="legend-item"><span class="day-cell-btn" data-state="done">✓</span> done</span>
+      <span class="legend-item"><span class="day-cell-btn" data-state="partial">•</span> partial</span>
+    </div>
+    <p class="minimums">Partial = bad-day minimum: <b>Workout</b> 10 min · <b>German</b> 20 min · <b>Upskilling</b> 20 min</p>
     <div class="week-grid-scroll">
       <div class="week-grid" id="weekGrid"></div>
     </div>
@@ -235,6 +312,7 @@
   <div class="panel">
     <h2>Week in review</h2>
     <div id="reportChart"></div>
+  </div>
   </div>
 
   </div>
@@ -293,7 +371,12 @@ function fmtRange(sunday){
 
 let currentSunday = getSunday(new Date());
 let currentData = emptyWeek();
-let saveTimer = null;
+
+// ---- load / save state (bugs 1 and 2) ----
+// loadState: 'loading' | 'ok' | 'error'. Nothing is saved unless it is 'ok'.
+let loadState = 'loading';
+let loadSeq = 0;          // ignores a slow load that finishes after the user moved on
+let pendingSave = null;   // {key, data, timer}: the week a pending edit belongs to
 
 function emptyWeek(){
   const habitStatus = {};
@@ -308,43 +391,86 @@ function emptyWeek(){
   };
 }
 
+// fills in anything a stored week is missing, keeps everything it has
+function normalizeWeek(d){
+  d = d || {};
+  d.targets = Object.assign({food:'', smoking:'', social:'', upskill:''}, d.targets || {});
+  if(!d.habitStatus || typeof d.habitStatus !== 'object') d.habitStatus = {};
+  HABITS.forEach(h => { if(!Array.isArray(d.habitStatus[h.key])) d.habitStatus[h.key] = Array(7).fill(h.mode==='bi'?false:'skip'); });
+  if(!d.counters || typeof d.counters !== 'object') d.counters = {};
+  COUNTERS.forEach(c => { if(!Array.isArray(d.counters[c.key])) d.counters[c.key] = Array(7).fill(null); });
+  if(!Array.isArray(d.notes)){
+    const old = typeof d.notes === 'string' ? d.notes : '';
+    d.notes = Array(7).fill('');
+    if(old) d.notes[0] = old;
+  }
+  return d;
+}
+
 function nextTriState(s){ return s==='skip' ? 'done' : s==='done' ? 'partial' : 'skip'; }
 function triIcon(s){ return s==='done' ? '✓' : s==='partial' ? '•' : ''; }
 
-async function loadWeek(sunday){
-  const key = weekKey(sunday);
-  try{
-    const snap = await getDoc(doc(db,'users',currentUser.uid,'weeks',key));
-    currentData = snap.exists() ? snap.data() : emptyWeek();
-  }catch(e){
-    currentData = emptyWeek();
-  }
-  // backfill any missing habit keys (in case habit list changes later)
-  HABITS.forEach(h => { if(!currentData.habitStatus[h.key]) currentData.habitStatus[h.key] = Array(7).fill(h.mode==='bi'?false:'skip'); });
-  COUNTERS.forEach(c => { if(!currentData.counters[c.key]) currentData.counters[c.key] = Array(7).fill(null); });
-  if(!Array.isArray(currentData.notes)){
-    const old = typeof currentData.notes === 'string' ? currentData.notes : '';
-    currentData.notes = Array(7).fill('');
-    if(old) currentData.notes[0] = old;
-  }
-  render();
+function setLoadState(state){
+  loadState = state;
+  document.getElementById('weekArea').classList.toggle('locked', state !== 'ok');
+  document.getElementById('loadError').classList.toggle('show', state === 'error');
 }
 
-function scheduleSave(){
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveWeek, 500);
-}
-async function saveWeek(){
-  const key = weekKey(currentSunday);
+async function loadWeek(sunday){
+  const seq = ++loadSeq;
+  const key = weekKey(sunday);
+  setLoadState('loading');
+  document.getElementById('weekLabel').textContent = fmtRange(sunday);
   try{
-    await setDoc(doc(db,'users',currentUser.uid,'weeks',key), currentData);
+    const snap = await getDoc(doc(db,'users',currentUser.uid,'weeks',key));
+    if(seq !== loadSeq) return;
+    currentData = normalizeWeek(snap.exists() ? snap.data() : emptyWeek());
+    setLoadState('ok');
+    render();
+  }catch(e){
+    if(seq !== loadSeq) return;
+    console.error('load failed', e);
+    setLoadState('error');
+  }
+}
+
+// an edit is tied to the week it was made in, never to whatever week is open when the timer fires
+function scheduleSave(){
+  if(loadState !== 'ok') return;
+  const key = weekKey(currentSunday);
+  if(pendingSave && pendingSave.key !== key) flushSave();
+  if(pendingSave) clearTimeout(pendingSave.timer);
+  pendingSave = {key, data: currentData, timer: setTimeout(flushSave, 500)};
+}
+// sends the pending edit straight away; Firestore queues writes in order, so it lands on its own week
+function flushSave(){
+  if(!pendingSave) return;
+  const p = pendingSave;
+  clearTimeout(p.timer);
+  pendingSave = null;
+  writeWeek(p.key, p.data);
+}
+async function writeWeek(key, data){
+  try{
+    await setDoc(doc(db,'users',currentUser.uid,'weeks',key), data);
     flashSaved();
-  }catch(e){ console.error('save failed', e); }
+  }catch(e){
+    console.error('save failed', e);
+    flashError("couldn't save, check your connection");
+  }
 }
 function flashSaved(){
   const n = document.getElementById('saveNote');
+  n.classList.remove('error');
+  n.textContent = 'saved';
   n.classList.add('show');
   setTimeout(()=>n.classList.remove('show'), 900);
+}
+function flashError(msg){
+  const n = document.getElementById('saveNote');
+  n.textContent = msg;
+  n.classList.add('show','error');
+  setTimeout(()=>n.classList.remove('show','error'), 4000);
 }
 
 async function loadWhys(){
@@ -365,6 +491,144 @@ async function loadWhys(){
 }
 async function saveWhys(current, history){
   try{ await setDoc(doc(db,'users',currentUser.uid,'meta','whys'), {current, history}); }catch(e){}
+}
+
+// ---- milestones (users/{uid}/meta/milestones) ----
+let milestones = [];
+let msState = 'loading';
+async function loadMilestones(){
+  try{
+    const snap = await getDoc(doc(db,'users',currentUser.uid,'meta','milestones'));
+    milestones = snap.exists() && Array.isArray(snap.data().items) ? snap.data().items : [];
+    msState = 'ok';
+  }catch(e){
+    console.error('milestones load failed', e);
+    msState = 'error';
+  }
+  renderMilestones();
+}
+async function saveMilestones(){
+  if(msState !== 'ok') return;
+  try{
+    await setDoc(doc(db,'users',currentUser.uid,'meta','milestones'), {items: milestones});
+    flashSaved();
+  }catch(e){ console.error('milestones save failed', e); flashError("couldn't save, check your connection"); }
+}
+function renderMilestones(){
+  const list = document.getElementById('msList');
+  const count = document.getElementById('msCount');
+  list.innerHTML = '';
+  if(msState === 'error'){
+    list.innerHTML = '<li class="ms-empty">Couldn\'t load milestones. Reload the page to try again.</li>';
+    count.textContent = '';
+    return;
+  }
+  if(!milestones.length){
+    list.innerHTML = '<li class="ms-empty">No milestones yet. Add them with "Paste plan".</li>';
+    count.textContent = '';
+    return;
+  }
+  milestones.forEach((m, idx) => {
+    const li = document.createElement('li');
+    li.className = 'ms-item' + (m.done ? ' done' : '');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !!m.done;
+    box.id = 'ms_' + idx;
+    box.onchange = () => { milestones[idx].done = box.checked; renderMilestones(); saveMilestones(); };
+    const label = document.createElement('label');
+    label.className = 'ms-label';
+    label.htmlFor = box.id;
+    label.textContent = m.label;
+    li.appendChild(box); li.appendChild(label);
+    if(m.due){
+      const due = document.createElement('span');
+      due.className = 'ms-due';
+      due.textContent = m.due;
+      li.appendChild(due);
+    }
+    list.appendChild(li);
+  });
+  count.textContent = milestones.filter(m => m.done).length + '/' + milestones.length + ' done';
+}
+
+// ---- paste plan ----
+// Format (one item per line, order free, unknown lines are skipped):
+//   week: 2027-01-03            (the Sunday the week starts; required)
+//   food: ... / smoking: ... / social: ... / upskill: ...
+//   milestone: Name | due | done   (due and done optional; matched by name, so pasting again updates it)
+const TARGET_ALIASES = {food:'food', smoking:'smoking', social:'social', 'social media':'social', upskill:'upskill', upskilling:'upskill'};
+function parsePlan(text){
+  const out = {week:null, targets:{}, milestones:[], skipped:0};
+  text.split(/\r?\n/).forEach(raw => {
+    const line = raw.trim();
+    if(!line || line.startsWith('#')) return;
+    const m = line.match(/^([A-Za-z ]+?)\s*[:=]\s*(.*)$/);
+    if(!m){ out.skipped++; return; }
+    const field = m[1].trim().toLowerCase();
+    const value = m[2].trim();
+    if(field === 'week'){
+      const d = value.match(/(\d{4})-(\d{2})-(\d{2})/);
+      if(d) out.week = new Date(Number(d[1]), Number(d[2])-1, Number(d[3]));
+      else out.skipped++;
+    } else if(TARGET_ALIASES[field]){
+      out.targets[TARGET_ALIASES[field]] = value;
+    } else if(field === 'milestone'){
+      const parts = value.split('|').map(s => s.trim());
+      if(!parts[0]){ out.skipped++; return; }
+      const item = {label: parts[0]};
+      if(parts.length > 1 && parts[1]) item.due = parts[1];
+      if(parts.length > 2) item.done = /^(done|yes|x|true)$/i.test(parts[2]);
+      out.milestones.push(item);
+    } else {
+      out.skipped++;
+    }
+  });
+  return out;
+}
+async function applyPlan(){
+  const msg = document.getElementById('pasteMsg');
+  const text = document.getElementById('pasteText').value;
+  const say = (t, cls) => { msg.textContent = t; msg.className = 'paste-msg' + (cls ? ' ' + cls : ''); };
+  const plan = parsePlan(text);
+  if(!plan.week || isNaN(plan.week)){ say('Add a line like "week: 2027-01-03" (the Sunday the week starts).', 'bad'); return; }
+  const sunday = getSunday(plan.week);
+  const key = weekKey(sunday);
+  const nTargets = Object.keys(plan.targets).length;
+
+  if(nTargets){
+    if(key === weekKey(currentSunday)){
+      if(loadState !== 'ok'){ say('This week has not loaded yet, so nothing was changed. Try again in a moment.', 'bad'); return; }
+      Object.assign(currentData.targets, plan.targets);
+      currentData.planText = text;
+      render();
+      scheduleSave(); flushSave();
+    } else {
+      try{
+        await setDoc(doc(db,'users',currentUser.uid,'weeks',key), {targets: plan.targets, planText: text}, {merge:true});
+      }catch(e){ console.error(e); say("Couldn't save the plan. Check your connection and try again.", 'bad'); return; }
+    }
+  }
+
+  if(plan.milestones.length){
+    if(msState !== 'ok'){ say('Targets saved, but milestones have not loaded, so they were not changed. Reload and paste again.', 'bad'); return; }
+    plan.milestones.forEach(p => {
+      const found = milestones.find(m => m.label.toLowerCase() === p.label.toLowerCase());
+      if(found){
+        if(p.due !== undefined) found.due = p.due;
+        if(p.done !== undefined) found.done = p.done;
+      } else {
+        milestones.push({label: p.label, due: p.due || '', done: !!p.done});
+      }
+    });
+    renderMilestones();
+    await saveMilestones();
+  }
+
+  if(!nTargets && !plan.milestones.length){ say('Nothing to apply. Check the format.', 'bad'); return; }
+  say('Applied to ' + fmtRange(sunday) + ': ' + nTargets + ' target' + (nTargets===1?'':'s') + ', ' +
+      plan.milestones.length + ' milestone' + (plan.milestones.length===1?'':'s') +
+      (plan.skipped ? ' (' + plan.skipped + ' line' + (plan.skipped===1?'':'s') + ' skipped)' : '') + '.', 'good');
 }
 
 function render(){
@@ -411,6 +675,7 @@ function renderWeekGrid(){
         btn.dataset.state = val ? 'done' : 'skip';
         btn.textContent = val ? '✓' : '';
         btn.onclick = () => {
+          if(loadState !== 'ok') return;
           currentData.habitStatus[h.key][i] = !currentData.habitStatus[h.key][i];
           renderWeekGrid(); renderStreaksAndCompare(); scheduleSave();
         };
@@ -419,6 +684,7 @@ function renderWeekGrid(){
         btn.dataset.state = val;
         btn.textContent = triIcon(val);
         btn.onclick = () => {
+          if(loadState !== 'ok') return;
           currentData.habitStatus[h.key][i] = nextTriState(currentData.habitStatus[h.key][i]);
           renderWeekGrid(); renderStreaksAndCompare(); scheduleSave();
         };
@@ -432,6 +698,7 @@ function renderWeekGrid(){
     notes.className = 'day-notes';
     notes.value = (currentData.notes && currentData.notes[i]) || '';
     notes.oninput = () => {
+      if(loadState !== 'ok') return;
       currentData.notes[i] = notes.value;
       scheduleSave();
     };
@@ -441,6 +708,9 @@ function renderWeekGrid(){
   }
 }
 
+function counterTotal(arr){ return (arr||[]).reduce((a,v)=>a+(typeof v==='number'?v:0),0); }
+
+// bug 5: the inputs are built once per render; typing only updates the data and the total, so focus stays
 function renderCounters(){
   const body = document.getElementById('counterBody');
   body.innerHTML = '';
@@ -451,60 +721,74 @@ function renderCounters(){
     label.className = 'clabel';
     label.textContent = c.label;
     row.appendChild(label);
-    let total = 0;
+    const totalSpan = document.createElement('span');
+    totalSpan.className = 'ctotal';
     currentData.counters[c.key].forEach((v,i) => {
       const inp = document.createElement('input');
       inp.type = 'number'; inp.min = '0'; inp.className = 'dnum';
       inp.value = v ?? '';
       inp.placeholder = DAYS[i][0].toUpperCase();
       inp.oninput = () => {
+        if(loadState !== 'ok') return;
         const n = inp.value === '' ? null : Number(inp.value);
         currentData.counters[c.key][i] = n;
-        renderCounters(); renderStreaksAndCompare(); scheduleSave();
+        totalSpan.textContent = 'total ' + counterTotal(currentData.counters[c.key]);
+        renderStreaksAndCompare(); scheduleSave();
       };
       row.appendChild(inp);
-      if(typeof v === 'number') total += v;
     });
-    const totalSpan = document.createElement('span');
-    totalSpan.className = 'ctotal';
-    totalSpan.textContent = 'total ' + total;
+    totalSpan.textContent = 'total ' + counterTotal(currentData.counters[c.key]);
     row.appendChild(totalSpan);
     body.appendChild(row);
   });
 }
 
+// week keys were made with toISOString(), so in Germany a week is stored under its Saturday date.
+// This turns any stored key back into the real local Sunday (keys themselves are left unchanged).
+function sundayFromKey(wk){
+  const d = new Date(wk + 'T12:00:00');
+  return getSunday(addDays(d, 1));
+}
+
 // ---- streaks + comparison (reads across all stored weeks) ----
+let streakSeq = 0;
 async function renderStreaksAndCompare(){
+  const seq = ++streakSeq;
+  const shownKey = weekKey(currentSunday);
+  const shownData = currentData;
   const weeksData = {};
-  weeksData[weekKey(currentSunday)] = currentData;
+  weeksData[shownKey] = shownData;
   try{
     const snaps = await getDocs(collection(db,'users',currentUser.uid,'weeks'));
-    snaps.forEach(d => { if(d.id !== weekKey(currentSunday)) weeksData[d.id] = d.data(); });
+    snaps.forEach(d => { if(d.id !== shownKey) weeksData[d.id] = normalizeWeek(d.data()); });
   }catch(e){}
+  if(seq !== streakSeq) return;
 
   const sortedWeekKeys = Object.keys(weeksData).sort();
 
-  // ---- streaks ----
+  // ---- streaks (bug 4: today only counts once it is ticked) ----
   const streakStrip = document.getElementById('streakStrip');
   streakStrip.innerHTML = '';
   const today = new Date(); today.setHours(0,0,0,0);
   HABITS.forEach(h => {
     const timeline = [];
     sortedWeekKeys.forEach(wk => {
-      const sunday = new Date(wk);
-      const arr = weeksData[wk].habitStatus[h.key] || [];
+      const sunday = sundayFromKey(wk);
+      const arr = (weeksData[wk].habitStatus || {})[h.key] || [];
       for(let i=0;i<7;i++){
         const dayDate = addDays(sunday,i);
         if(dayDate > today) continue;
         const val = arr[i];
         const status = h.mode==='bi' ? (val ? 'done':'skip') : (val||'skip');
-        timeline.push(status);
+        timeline.push({status, isToday: dayDate.getTime() === today.getTime()});
       }
     });
     let streak = 0;
     for(let i=timeline.length-1;i>=0;i--){
-      if(timeline[i]==='done') streak++;
-      else if(timeline[i]==='partial') continue;
+      const t = timeline[i];
+      if(t.isToday && t.status === 'skip') continue;
+      if(t.status==='done') streak++;
+      else if(t.status==='partial') continue;
       else break;
     }
     if(streak > 0){
@@ -518,13 +802,12 @@ async function renderStreaksAndCompare(){
   // ---- comparison (this week vs previous week) ----
   const compareStrip = document.getElementById('compareStrip');
   compareStrip.innerHTML = '';
-  const prevSunday = addDays(currentSunday, -7);
-  const prevKey = weekKey(prevSunday);
+  const prevKey = weekKey(addDays(currentSunday, -7));
   const prevData = weeksData[prevKey];
   if(prevData){
     COUNTERS.forEach(c => {
-      const thisTotal = (currentData.counters[c.key]||[]).reduce((a,v)=>a+(typeof v==='number'?v:0),0);
-      const prevTotal = (prevData.counters[c.key]||[]).reduce((a,v)=>a+(typeof v==='number'?v:0),0);
+      const thisTotal = counterTotal(shownData.counters[c.key]);
+      const prevTotal = counterTotal(prevData.counters[c.key]);
       const good = thisTotal <= prevTotal;
       const chip = document.createElement('div');
       chip.className = 'chip compare';
@@ -562,8 +845,8 @@ function renderReportChart(prevData){
     html += `<div class="compare-empty">no previous week yet to compare against</div>`;
   } else {
     COUNTERS.forEach(c => {
-      const thisTotal = (currentData.counters[c.key]||[]).reduce((a,v)=>a+(typeof v==='number'?v:0),0);
-      const prevTotal = (prevData.counters[c.key]||[]).reduce((a,v)=>a+(typeof v==='number'?v:0),0);
+      const thisTotal = counterTotal(currentData.counters[c.key]);
+      const prevTotal = counterTotal(prevData.counters[c.key]);
       const maxVal = Math.max(thisTotal, prevTotal, 1);
       const thisPct = Math.round((thisTotal/maxVal)*100);
       const prevPct = Math.round((prevTotal/maxVal)*100);
@@ -584,11 +867,22 @@ function renderReportChart(prevData){
 }
 
 // ---- wiring ----
-document.getElementById('prevWeek').onclick = () => { currentSunday = addDays(currentSunday,-7); loadWeek(currentSunday); };
-document.getElementById('nextWeek').onclick = () => { currentSunday = addDays(currentSunday,7); loadWeek(currentSunday); };
+// bug 2: a pending edit is sent to its own week before the week changes
+function goToWeek(delta){
+  flushSave();
+  currentSunday = addDays(currentSunday, delta);
+  loadWeek(currentSunday);
+}
+document.getElementById('prevWeek').onclick = () => goToWeek(-7);
+document.getElementById('nextWeek').onclick = () => goToWeek(7);
+document.getElementById('retryLoad').onclick = () => loadWeek(currentSunday);
+document.getElementById('pasteApply').onclick = applyPlan;
+window.addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') flushSave(); });
 
 ['t_food','t_smoking','t_social','t_upskill'].forEach(id => {
   document.getElementById(id).oninput = (e) => {
+    if(loadState !== 'ok') return;
     const map = {t_food:'food', t_smoking:'smoking', t_social:'social', t_upskill:'upskill'};
     currentData.targets[map[id]] = e.target.value;
     scheduleSave();
@@ -620,7 +914,7 @@ document.getElementById('whyHistory').onchange = async (e) => {
 };
 
 document.getElementById('signInBtn').onclick = () => signInWithPopup(auth, new GoogleAuthProvider());
-document.getElementById('signOutBtn').onclick = () => signOut(auth);
+document.getElementById('signOutBtn').onclick = () => { flushSave(); signOut(auth); };
 
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;
@@ -630,6 +924,7 @@ onAuthStateChanged(auth, async (user) => {
     document.getElementById('userEmail').textContent = user.email || user.displayName || '';
     const w = await loadWhys();
     whyHistoryCache = w.history || [];
+    loadMilestones();
     await loadWeek(currentSunday);
   } else {
     document.getElementById('signedOutView').style.display = '';
